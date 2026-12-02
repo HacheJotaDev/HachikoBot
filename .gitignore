@@ -5,3 +5,4 @@ tmp/
 *.db
 dist/
 .env
+auth_subbots/

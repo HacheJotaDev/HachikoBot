@@ -1,45 +1,43 @@
-import config from '../../config.js'
+// -------------------------------------------------------------
+// HachikoBot · kick — portado de Aethero (Syllkom/Orwyth, MIT)
+// -------------------------------------------------------------
+import { react, reactDone, reactError, resolveTarget } from '../../lib/ae/helpers.js'
 
 export default {
-  command: ['kick', 'kill', 'matar', 'sacar'],
-  description: 'Expulsa a un miembro del grupo',
-  category: 'groups',
-  isGroup: true,
-  isAdmin: true,
-  isBotAdmin: true,
-  use: '(@0 o responder a un mensaje)',
+    command: ['kick', 'expulsar', 'sacar', 'remove'],
+    description: 'Expulsa a un miembro del grupo mediante mención o respuesta',
+    category: 'groups',
+    isGroup: true,
+    isAdmin: true,
+    isBotAdmin: true,
+    run: async (sock: any, m: any, ctx: any) => {
+        const target = resolveTarget(m, ctx)
+        if (!target) return m.reply('ⓘ Menciona o cita al usuario que deseas expulsar.')
 
-  run: async (sock, m, { args, isOwner }) => {
-    const botJid = sock.user.id.split(':')[0] + '@s.whatsapp.net'
+        const botJid = sock.user.id.split(':')[0] + '@s.whatsapp.net'
+        if (target === botJid || target === sock.user.id) return m.reply('ⓘ No me puedo expulsar a mí mismo.')
+        if (target === m.sender) return m.reply('ⓘ No te puedes expulsar a ti mismo.')
 
-    let user =
-      m.mentionedJid && m.mentionedJid[0] ? m.mentionedJid[0] : m.quoted ? m.quoted.sender : null
+        const targetName = target.split('@')[0]
+        const meta = await sock.groupMetadata(m.chat).catch(() => null)
+        const admins = (meta?.participants || [])
+            .filter((p: any) => p.admin === 'admin' || p.admin === 'superadmin')
+            .map((p: any) => p.id)
+            .flat()
 
-    if (!user) return m.reply('Etiqueta o responde al mensaje de la persona que quieres eliminar.')
+        if (admins.includes(target)) {
+            return m.reply('✗ No puedes expulsar a otro administrador del grupo.')
+        }
 
-    const targetUser = user.split(':')[0] + '@s.whatsapp.net'
-    if (targetUser === botJid) return m.reply('No puedo eliminarme a mí mismo del grupo.')
-
-    try {
-      await sock.groupParticipantsUpdate(m.chat, [user], 'remove')
-
-      if (global.db.chats[m.chat]) {
-        const chatData = global.db.chats[m.chat]
-        if (!chatData.logs) chatData.logs = []
-        chatData.logs.push({
-          action: 'kick',
-          target: targetUser,
-          by: m.sender,
-          date: new Date().toISOString(),
-        })
-      }
-
-      return m.reply('Usuario eliminado correctamente.')
-    } catch (e) {
-      console.error(e)
-      return m.reply(
-        'No se pudo eliminar al usuario. Verifica que sea un número válido o mis permisos.'
-      )
-    }
-  },
+        await react(sock, m, '🚫')
+        try {
+            await sock.groupParticipantsUpdate(m.chat, [target], 'remove')
+            await sock.sendMessage(m.chat, { text: `✓ Usuario @${targetName} expulsado del grupo.`, mentions: [target] }, { quoted: m })
+            await reactDone(sock, m)
+        } catch (e: any) {
+            console.error('Kick Error:', e)
+            await reactError(sock, m)
+            await m.reply('ⓘ Error al intentar expulsar al usuario.')
+        }
+    },
 }

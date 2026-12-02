@@ -1,213 +1,141 @@
-import config from '../../config.js'
-import { pluginCache } from '../../handler.js'
+// -------------------------------------------------------------
+// HachikoBot · menu — adaptado de Aethero (Syllkom/Orwyth, MIT)
+// Menú principal con tarjeta Canvas + categorías
+// -------------------------------------------------------------
+import moment from 'moment-timezone'
+import { renderMenuCard } from '../../lib/ae/canvas.js'
+import { react, reactDone, argText } from '../../lib/ae/helpers.js'
 
-// ── Category metadata ──────────────────────────────────────────────────────
-const CAT_META: { [k: string]: { icon: string; name: string } } = {
-  general:  { icon: '⚙️',  name: 'GENERAL' },
-  netflix:  { icon: '🎬',  name: 'NETFLIX' },
-  tools:    { icon: '🔧',  name: 'TOOLS' },
-  stickers: { icon: '🎨',  name: 'STICKERS' },
-  groups:   { icon: '👥',  name: 'GROUPS' },
-  developer:{ icon: '💻',  name: 'DEVELOPER' },
+// Mapa de alias de comandos (debe coincidir con la carpeta plugins/)
+const COMMANDS: Record<string, { cmd: string; desc: string }[]> = {
+    general: [
+        { cmd: 'menu', desc: 'Menú principal del bot' },
+        { cmd: 'ping', desc: 'Latencia del bot (tarjeta visual)' },
+        { cmd: 'info', desc: 'Información del bot' },
+        { cmd: 'script', desc: 'Info y arquitectura del framework' },
+        { cmd: 'creador', desc: 'Contacto del desarrollador' },
+        { cmd: 'join', desc: 'Solicita que el bot entre a un grupo' },
+        { cmd: 'settings', desc: 'Panel de configuración' },
+        { cmd: 'subbot', desc: 'Gestión de sub-bots' },
+    ],
+    downloader: [
+        { cmd: 'play', desc: 'YouTube: info + descarga' },
+        { cmd: 'yta', desc: 'YouTube → audio MP3' },
+        { cmd: 'ytv', desc: 'YouTube → video MP4' },
+        { cmd: 'tiktok', desc: 'TikTok por URL o búsqueda' },
+        { cmd: 'ig', desc: 'Instagram fotos/reels/carruseles' },
+        { cmd: 'fb', desc: 'Facebook HD/SD' },
+        { cmd: 'spotify', desc: 'Spotify MP3 con carátula' },
+        { cmd: 'apk', desc: 'APKs de Appteka' },
+    ],
+    search: [
+        { cmd: 'anime', desc: 'Ficha de anime (AniList)' },
+        { cmd: 'bing', desc: 'Búsqueda web con sugerencias' },
+        { cmd: 'yts', desc: 'Búsqueda múltiple YouTube' },
+        { cmd: 'wiki', desc: 'Wikipedia con relacionados' },
+        { cmd: 'letra', desc: 'Letra de canciones' },
+        { cmd: 'pin', desc: 'Pinterest búsqueda/descarga' },
+        { cmd: 'npm', desc: 'Paquetes NPM con tarball' },
+    ],
+    tools: [
+        { cmd: 's', desc: 'Crear sticker' },
+        { cmd: 'wm', desc: 'Sticker con pack/autor' },
+        { cmd: 'setsticker', desc: 'Configura pack/autor por defecto' },
+        { cmd: 'addtspk / tspk', desc: 'Tu pack de stickers' },
+        { cmd: 'toimg', desc: 'Sticker → imagen' },
+        { cmd: 'tovid', desc: 'Sticker → video' },
+        { cmd: 'tomp3', desc: 'Video → MP3' },
+        { cmd: 'tourl', desc: 'Media → enlace directo' },
+        { cmd: 'get', desc: 'Descarga cualquier URL' },
+        { cmd: 'tr', desc: 'Traduce texto' },
+        { cmd: 'whatmusic', desc: 'Reconoce canciones (Shazam)' },
+        { cmd: 'astk', desc: 'Stickers con audio (soundboard)' },
+        { cmd: 'sreact', desc: 'Stickers de reacción' },
+        { cmd: 'vv', desc: 'Revela view once (owner)' },
+        { cmd: 'whois', desc: 'Perfil técnico de un usuario' },
+        { cmd: 'setpp', desc: 'Cambia foto bot/grupo' },
+    ],
+    groups: [
+        { cmd: 'kick', desc: 'Expulsa a un usuario' },
+        { cmd: 'promote/demote', desc: 'Gestiona admins' },
+        { cmd: 'todos', desc: 'Menciona a todos' },
+        { cmd: 'tag', desc: 'Notificación oculta' },
+        { cmd: 'abrir/cerrar', desc: 'Abre/cierra el grupo' },
+        { cmd: 'rules', desc: 'Reglas del grupo' },
+        { cmd: 'ghosts', desc: 'Detecta y purga inactivos' },
+    ],
+    owner: [
+        { cmd: 'ban/unban', desc: 'Bloquea acceso al bot' },
+        { cmd: 'owner/deowner', desc: 'Añade/quita dueños' },
+        { cmd: 'public/private', desc: 'Modo del bot' },
+        { cmd: 'bconfig', desc: 'Autoread/notify/anticall' },
+        { cmd: '> / => / $', desc: 'JS y Shell desde el chat' },
+        { cmd: 'dmsg', desc: 'Borra mensajes ajenos' },
+        { cmd: 'edit', desc: 'Edita mensajes sin rastro' },
+        { cmd: 'dump', desc: 'Destripa paquetes' },
+        { cmd: 'rich', desc: 'Tareas live' },
+        { cmd: 'antiprivado', desc: 'Bloquea DMs nuevos' },
+    ],
 }
-const CAT_ORDER = ['general', 'netflix', 'tools', 'stickers', 'groups', 'developer']
+
+const CATEGORY_ICONS: Record<string, string> = {
+    general: '📋',
+    downloader: '⬇️',
+    search: '🔎',
+    tools: '🛠️',
+    groups: '👥',
+    owner: '🔒',
+}
 
 export default {
-  command: ['menu', 'help'],
-  category: 'general',
-  description: 'Muestra el menú de comandos',
-  run: async (sock: any, m: any, { prefix, isOwner }: any) => {
-    // ── Build plugin lists from the already-loaded pluginCache ────────────
-    const seen = new Set<any>()
-    const allPlugins: any[] = []
-    for (const p of pluginCache.values()) {
-      if (!seen.has(p)) { seen.add(p); allPlugins.push(p) }
-    }
+    command: ['menu', 'help'],
+    description: 'Muestra el menú principal interactivo del bot',
+    category: 'general',
+    run: async (sock: any, m: any, ctx: any) => {
+        await react(sock, m, '⌛')
 
-    const userCats: { [cat: string]: any[] } = {}
-    const ownerNF: any[] = []
-    const ownerPerm: any[] = []
-    const ownerOther: any[] = []
+        const wanted = argText(ctx).toLowerCase()
+        const timeZone = 'America/Mexico_City'
+        const fecha = moment().tz(timeZone).format('DD/MM/YYYY')
+        const hora = moment().tz(timeZone).format('HH:mm:ss')
+        const userTag = m.pushName || 'Invitado'
 
-    for (const p of allPlugins) {
-      if (!p?.command?.length) continue
+        const cards = (global as any).comandos || new Map()
 
-      if (p.isOwner) {
-        if (p.category) {
-          ownerOther.push(p)
-        } else {
-          const c = p.command[0]
-          if (['addcookie','addc','delcookie','delc','cookies','cks','refresh','rfr','detect'].includes(c))
-            ownerNF.push(p)
-          else if (['gp','ungp','glist','priv','unpriv'].includes(c))
-            ownerPerm.push(p)
-          else ownerOther.push(p)
+        if (wanted && COMMANDS[wanted]) {
+            // Menú de categoría específica
+            let txt = `╭ⓘ *MENÚ · ${wanted.toUpperCase()}*\n`
+            txt += `╵ Usuario: ${userTag}\n`
+            txt += `╵ Fecha: ${fecha} · ${hora}\n`
+            txt += '╰╶╴──────╶╴─╶╴◯\n\n'
+            for (const c of COMMANDS[wanted]) {
+                txt += `▸ *${c.cmd}*\n  › ${c.desc}\n`
+            }
+            txt += `\n> _Powered by HachikoBot Engine_`
+            await sock.sendMessage(m.chat, { text: txt }, { quoted: m })
+            return await reactDone(sock, m)
         }
-        continue
-      }
 
-      if (p.isDev && !isOwner) continue
+        // Menú principal con tarjeta
+        const totalCommands = Object.values(COMMANDS).reduce((acc, arr) => acc + arr.length, 0)
+        const buffer = await renderMenuCard('HachikoBot', `${totalCommands} comandos · Aethero Edition`)
 
-      if (p.category) {
-        const cat = p.category.toLowerCase()
-        if (!userCats[cat]) userCats[cat] = []
-        userCats[cat].push(p)
-      }
-    }
+        let txt = `╭ⓘ *HACHIKOBOT — MENÚ PRINCIPAL*\n`
+        txt += `╵ Hola *${userTag}* 👋\n`
+        txt += `╵ Fecha: ${fecha} · Hora: ${hora}\n`
+        txt += `╵ Comandos: *${totalCommands}* en 6 categorías\n`
+        txt += '╰╶╴──────╶╴─╶╴◯\n\n'
 
-    // ── Helpers ───────────────────────────────────────────────────────────
-    const sort = (a: any[]) => a.sort((x, y) => x.command[0].localeCompare(y.command[0]))
-    const fmtCmd = (p: any) => {
-      const main = p.command[0]
-      const alias = p.command.length > 1
-        ? ` / ${p.command.slice(1).map((a: string) => prefix + a).join(', ')}`
-        : ''
-      const use = p.use ? ` ${p.use}` : ''
-      const desc = p.description ? ` → ${p.description}` : ''
-      return `${prefix}${main}${use}${alias}${desc}`
-    }
-
-    // ── Info ──────────────────────────────────────────────────────────────
-    const now = new Date()
-    const dateStr = now.toLocaleDateString('es-MX', { timeZone: 'America/Mexico_City', day: '2-digit', month: '2-digit', year: 'numeric' })
-    const timeStr = now.toLocaleTimeString('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
-    const up = process.uptime()
-    const uptimeStr = `${Math.floor(up / 3600)}h ${Math.floor((up % 3600) / 60)}m`
-    const ram = `${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(0)} MB`
-    const name = m.pushName || 'User'
-
-    let total = 0
-    for (const c of Object.values(userCats)) total += c.length
-    total += ownerNF.length + ownerPerm.length + ownerOther.length
-
-    const prefijos = config.prefix.map((p: string) => `${p}`).join(' ')
-    const SEPARATOR = `╰───✦ ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈`
-
-    // ── Build menu ────────────────────────────────────────────────────────
-    let t = ''
-
-    // ── Header ────────────────────────────────────────────────────────────
-    t += `╭───✦ 彡 HACHEBOT 彡\n`
-    if (isOwner) {
-      t += `├● 👋 Hola : ${name}\n`
-      t += `├● 👑 Owner : Owner\n`
-      t += `├● 🕐 fecha : ${dateStr} • ${timeStr}\n`
-    } else {
-      t += `├● 🤖 estado : Activo\n`
-      t += `├● 👤 usuario : Usuario\n`
-      t += `├● 🕐 fecha : ${dateStr}\n`
-      t += `├● ⏰ hora : ${timeStr}\n`
-    }
-    t += `├● ⏱️ uptime : ${uptimeStr}\n`
-    t += `├● 💾 ram : ${ram}\n`
-    if (!isOwner) {
-      t += `├● 🔌 plugins : ${total} comandos\n`
-      t += `├● 🔣 prefijos : ${prefijos}\n`
-    }
-    t += `╰───✦ 🚀 by HacheJota\n`
-
-    // ── Netflix pool ──────────────────────────────────────────────────────
-    try {
-      const { getStats } = await import('../../lib/nfpool.js')
-      const s = getStats()
-      if (s.total > 0) {
-        t += `\n╭───✦ 🎬 POOL\n`
-        t += `├● ✅ Activas : ${s.active}\n`
-        t += `├● 📦 Total : ${s.total}\n`
-        t += `╰───✦ 🚀 by HacheJota`
-      }
-    } catch {}
-
-    // ── User categories ───────────────────────────────────────────────────
-    const cats = Object.keys(userCats)
-    const sorted = [
-      ...CAT_ORDER.filter(c => cats.includes(c)),
-      ...cats.filter(c => !CAT_ORDER.includes(c)).sort(),
-    ]
-    for (const cat of sorted) {
-      const meta = CAT_META[cat] || { icon: '📁', name: cat.toUpperCase() }
-      const plugins_ = sort(userCats[cat])
-      if (!plugins_.length) continue
-      t += `\n\n╭───✦ ${meta.icon} ${meta.name}\n`
-      for (let i = 0; i < plugins_.length; i++) {
-        const p = plugins_[i]
-        if (i === plugins_.length - 1) {
-          t += `╰● ◈ ${fmtCmd(p)}\n`
-        } else {
-          t += `├● ◈ ${fmtCmd(p)}\n`
+        for (const [cat, cmds] of Object.entries(COMMANDS)) {
+            txt += `${CATEGORY_ICONS[cat] || '•'} *${cat.toUpperCase()}* (${cmds.length})\n`
+            txt += `› ${cmds.slice(0, 4).map(c => c.cmd).join(' · ')}${cmds.length > 4 ? ' …' : ''}\n\n`
         }
-      }
-      t += SEPARATOR
-    }
 
-    // ── Owner section ─────────────────────────────────────────────────────
-    if (isOwner && (ownerNF.length || ownerPerm.length || ownerOther.length)) {
-      t += `\n\n╭───✦ 👑 OWNER COMMANDS\n`
-      t += SEPARATOR
+        txt += `ⓘ Usa *.menu <categoria>* para ver cada categoría completa.\n`
+        txt += `_Ejemplo: .menu downloader_\n\n`
+        txt += `> _Powered by HachikoBot Engine — commands ported from Aethero (MIT)_`
 
-      if (ownerNF.length) {
-        t += `\n\n╭───✦ 🔑 NETFLIX ADMIN\n`
-        const sorted_ = sort(ownerNF)
-        for (let i = 0; i < sorted_.length; i++) {
-          const p = sorted_[i]
-          if (i === sorted_.length - 1) {
-            t += `╰● ◈ ${fmtCmd(p)}\n`
-          } else {
-            t += `├● ◈ ${fmtCmd(p)}\n`
-          }
-        }
-        t += SEPARATOR
-      }
-
-      if (ownerPerm.length) {
-        t += `\n\n╭───✦ 🛡️ PERMISOS\n`
-        const sorted_ = sort(ownerPerm)
-        for (let i = 0; i < sorted_.length; i++) {
-          const p = sorted_[i]
-          if (i === sorted_.length - 1) {
-            t += `╰● ◈ ${fmtCmd(p)}\n`
-          } else {
-            t += `├● ◈ ${fmtCmd(p)}\n`
-          }
-        }
-        t += SEPARATOR
-      }
-
-      if (ownerOther.length) {
-        t += `\n\n╭───✦ ⚡ ADMIN\n`
-        const sorted_ = sort(ownerOther)
-        for (let i = 0; i < sorted_.length; i++) {
-          const p = sorted_[i]
-          if (i === sorted_.length - 1) {
-            t += `╰● ◈ ${fmtCmd(p)}\n`
-          } else {
-            t += `├● ◈ ${fmtCmd(p)}\n`
-          }
-        }
-        t += SEPARATOR
-      }
-    }
-
-    // ── Footer (owner only) ───────────────────────────────────────────────
-    if (isOwner) {
-      t += `\n\n╭───✦ 📌 INFO\n`
-      t += `├● 🔣 Prefijos : ${prefijos}\n`
-      t += `├● 🔌 Plugins : ${total} comandos\n`
-      t += `╰───✦ 🚀 by HacheJota`
-    }
-
-    await sock.sendMessage(m.chat, {
-      text: t.trim(),
-      contextInfo: {
-        externalAdReply: {
-          title: 'HacheBot',
-          body: `${dateStr} • ${timeStr}`,
-          mediaType: 1,
-          renderLargerThumbnail: false,
-          thumbnailUrl: 'https://i.ibb.co/xQ5SM1s/7268d712b954.jpg',
-          sourceUrl: null,
-        },
-      },
-    }, { quoted: m })
-  },
+        await sock.sendMessage(m.chat, { image: buffer, caption: txt.slice(0, 4000) }, { quoted: m })
+        await reactDone(sock, m)
+    },
 }

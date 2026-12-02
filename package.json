@@ -1,7 +1,7 @@
 {
   "name": "wabot",
-  "version": "1.0.0", 
-  "description": "wabot",
+  "version": "2.0.0",
+  "description": "HachikoBot — Aethero Edition",
   "type": "module",
   "main": "index.ts",
   "scripts": {
@@ -41,6 +41,11 @@
     "tsx": "latest",
     "yt-search": "^2.10.3",
     "@vitalets/google-translate-api": "^8.0.0",
-    "@lurcloud/ytdl": "0.1.0"
+    "@lurcloud/ytdl": "0.1.0",
+    "@napi-rs/canvas": "^1.0.3",
+    "acrcloud": "^1.4.0",
+    "btch-downloader": "^6.3.6",
+    "dotenv": "^17.0.0",
+    "got": "^14.6.6"
   }
 }

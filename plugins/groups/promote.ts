@@ -1,47 +1,42 @@
+// -------------------------------------------------------------
+// HachikoBot · promote/demote — portado de Aethero (Syllkom/Orwyth, MIT)
+// -------------------------------------------------------------
+import { reactDone, reactError, resolveTarget } from '../../lib/ae/helpers.js'
+
 export default {
-  command: ['promote', 'ascender', 'daradmin'],
-  description: 'Agrega un nuevo administrador',
-  category: 'groups',
-  use: '@0 o responder al mensaje',
-  isGroup: true,
-  isAdmin: true,
-  isBotAdmin: true,
-  run: async (sock, m, { args }) => {
-    let target = m.quoted
-      ? m.quoted.sender
-      : m.mentionedJid && m.mentionedJid.length > 0
-        ? m.mentionedJid[0]
-        : null
+    command: ['promote', 'demote', 'daradmin', 'quitaradmin'],
+    description: 'Gestiona administradores del grupo (dar/quitar admin)',
+    category: 'groups',
+    isGroup: true,
+    isAdmin: true,
+    isBotAdmin: true,
+    run: async (sock: any, m: any, ctx: any) => {
+        const target = resolveTarget(m, ctx)
+        if (!target) {
+            const accion = ['promote', 'daradmin'].includes(m.command) ? 'promover' : 'degradar'
+            return m.reply(`ⓘ Menciona o responde al mensaje del usuario que deseas ${accion}.`)
+        }
 
-    if (!target) return m.reply('Etiqueta o responde al mensaje del usuario que deseas ascender.')
+        const botJid = sock.user.id.split(':')[0] + '@s.whatsapp.net'
+        if (target === botJid || target === sock.user.id) {
+            return m.reply('ⓘ No puedo cambiar mis propios permisos con este comando.')
+        }
 
-    const cleanTarget = target.split(':')[0] + '@s.whatsapp.net'
-    const botJid = sock.user.id.split(':')[0] + '@s.whatsapp.net'
+        const isPromote = ['promote', 'daradmin'].includes(m.command)
 
-    if (cleanTarget === botJid) return m.reply('Ya soy administrador del grupo.')
-
-    try {
-      await sock.groupParticipantsUpdate(m.chat, [target], 'promote')
-
-      if (global.db.chats[m.chat]) {
-        const chatData = global.db.chats[m.chat]
-        if (!chatData.logs) chatData.logs = []
-        chatData.logs.push({
-          action: 'promote',
-          option: 'ADD ADMIN',
-          target: cleanTarget,
-          by: m.sender,
-          date: new Date().toISOString(),
-        })
-      }
-
-      return sock.sendMessage(m.chat, {
-        text: `*${m.pushName}* ahora es administrador.`,
-        mentions: [cleanTarget],
-      })
-    } catch (e) {
-      console.error(e)
-      return m.reply('No se pudo realizar el ascenso. Verifica mis permisos en el grupo.')
-    }
-  },
+        try {
+            if (isPromote) {
+                await sock.groupParticipantsUpdate(m.chat, [target], 'promote')
+                await sock.sendMessage(m.chat, { text: `✓ @${target.split('@')[0]} ahora es administrador.`, mentions: [target] }, { quoted: m })
+            } else {
+                await sock.groupParticipantsUpdate(m.chat, [target], 'demote')
+                await sock.sendMessage(m.chat, { text: `✓ @${target.split('@')[0]} dejó de ser administrador.`, mentions: [target] }, { quoted: m })
+            }
+            await reactDone(sock, m)
+        } catch (e: any) {
+            console.error('Promote/Demote Error:', e)
+            await reactError(sock, m)
+            m.reply('ⓘ Ocurrió un error al intentar modificar los permisos del usuario.')
+        }
+    },
 }

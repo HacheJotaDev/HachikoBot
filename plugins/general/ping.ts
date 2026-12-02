@@ -1,29 +1,28 @@
-import moment from 'moment'
+// -------------------------------------------------------------
+// HachikoBot · ping — portado de Aethero (Syllkom/Orwyth, MIT)
+// Monitor de pulso dibujado en Canvas
+// -------------------------------------------------------------
+import { performance } from 'perf_hooks'
+import { renderPingCard } from '../../lib/ae/canvas.js'
+import { reactWait, reactDone, reactError } from '../../lib/ae/helpers.js'
 
 export default {
-  command: ['ping'],
-  description: 'Chequea la conexión y muestra info del bot',
-  category: 'general',
-  run: async (sock: any, m: any, { prefix }: any) => {
-    const start = Date.now()
-    await sock.sendMessage(m.chat, { react: { text: '⏱️', key: m.key } })
-    const latency = Date.now() - start
+    command: ['ping', 'speed', 'latencia'],
+    description: 'Mide la latencia del bot y genera una tarjeta visual de pulso',
+    category: 'general',
+    run: async (sock: any, m: any, ctx: any) => {
+        const t0 = performance.now()
+        await reactWait(sock, m)
+        const latency = Math.round(performance.now() - t0)
 
-    const up = process.uptime()
-    const h = Math.floor(up / 3600)
-    const min = Math.floor((up % 3600) / 60)
-    const s = Math.floor(up % 60)
-    const ram = (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2)
-    const userTag = m.pushName || 'Invitado'
-    const sender = m.sender.split('@')[0]
-
-    const msg = `Hola, ${userTag} ☀️
-
-\`Ping:\` ${latency} ms
-\`Uptime:\` [ ${h}h ${min}m ${s}s ]
-\`RAM usada:\` ${ram} MB
-\`Usuario ID:\` @${sender}`.trim()
-
-    await sock.sendMessage(m.chat, { text: msg, mentions: [m.sender] }, { quoted: m })
-  },
+        try {
+            const buffer = await renderPingCard(latency)
+            await sock.sendMessage(m.chat, { image: buffer, caption: '' }, { quoted: m })
+            await reactDone(sock, m)
+        } catch (e: any) {
+            console.error('[Ping Error]', e)
+            await reactError(sock, m)
+            await m.reply(`ⓘ Ping: ${latency} ms (no se pudo generar la tarjeta: ${e.message})`)
+        }
+    },
 }

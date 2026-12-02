@@ -1,4 +1,5 @@
 import * as baileys from '@whiskeysockets/baileys'
+import 'dotenv/config'
 const {
   default: makeWASocket,
   useMultiFileAuthState,
@@ -11,6 +12,8 @@ import pino from 'pino'
 import { smsg } from './lib/simple.js'
 import { loadDB } from './lib/db/data.js'
 import handler, { pluginsReady } from './handler.js'
+import { setupExtensions } from './lib/ae/extend.js'
+import { subbots } from './lib/ae/subbot.js'
 import chalk from 'chalk'
 import config from './config.js'
 import axios from 'axios'
@@ -177,6 +180,10 @@ async function startBot() {
     return jid
   }
 
+  // Extensiones estilo Aethero: fakeOrder, mediaMenu, invoice, album, getBuffer
+  setupExtensions(sock)
+  ;(global as any).__hachikoHandler = handler
+
   sock.ev.on('creds.update', saveCreds)
 
   let pairingDone = false
@@ -315,3 +322,11 @@ async function startBot() {
 }
 
 startBot()
+
+// Cierre limpio: detiene los sub-bots
+process.on('SIGINT', () => {
+  subbots.stopAll().finally(() => process.exit(0))
+})
+process.on('SIGTERM', () => {
+  subbots.stopAll().finally(() => process.exit(0))
+})

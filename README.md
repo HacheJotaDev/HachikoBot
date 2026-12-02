@@ -170,6 +170,7 @@ Prefijos: `.` `!` `#`
 | `dump` | Destripa el paquete crudo del mensaje citado |
 | `rich --send/--stop` | Tarea progresiva en vivo (mensaje auto-actualizable) |
 | `antiprivado on/off/status` | Bloquea chats privados nuevos |
+| `update` / `actualizar` | Descarga la última versión desde GitHub (git fetch + reset), reinstala dependencias si cambió package.json y reinicia el bot |
 
 ### ⚙️ Middlewares automáticos
 Se controlan por chat con `.settings` (on/off):

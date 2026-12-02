@@ -17,6 +17,53 @@ npm install
 npm start
 ```
 
+## Instalación en Termux (Android)
+
+Probado en Android ARM64 con Node.js 26.2.0: el bot se instala correctamente, carga SQLite y se vincula con WhatsApp.
+
+> El `package.json` aún declara `better-sqlite3@^11.0.0`, que no compila con Node 26, y no incluye `ws` como dependencia directa. Por eso el bloque siguiente los reinstala aparte en versiones compatibles.
+
+En una instalación nueva, copia y pega en Termux:
+
+```bash
+pkg install -y git nodejs python clang make
+git clone https://github.com/HacheJotaDev/HachikoBot.git
+cd HachikoBot
+
+npm_config_nodedir="$PREFIX" npm install --legacy-peer-deps --save-exact better-sqlite3@12.10.0 &&
+npm_config_nodedir="$PREFIX" npm install --legacy-peer-deps ws@8 &&
+npm start
+```
+
+**Qué hace cada ajuste:**
+
+- `--legacy-peer-deps` — permite instalar con el conflicto actual entre Jimp y el fork de Baileys.
+- `npm_config_nodedir="$PREFIX"` — hace que node-gyp use las cabeceras de Node de Termux y evita el error `android_ndk_path`.
+- `better-sqlite3@12.10.0` — reemplaza la versión 11.10.0 que fallaba al compilar con Node 26; `--save-exact` la fija sin `^`.
+- `ws@8` — permite que el fork de Baileys use `ws`. En la prueba, este paso resolvió el bucle `500 WebSocket Error ()` y permitió vincular WhatsApp.
+
+Opcional: si vas a usar stickers o convertidores (`s`, `tovid`, `tomp3`), instala también `ffmpeg`:
+
+```bash
+pkg install -y ffmpeg
+```
+
+### Primer inicio
+
+1. Al arrancar sin sesión previa, la consola muestra el recuadro «✦ HJ — VINCULAR SESIÓN ✦».
+2. Se ingresa el número con código de país y sin `+`. En Perú se usa `51` seguido de los nueve dígitos (ejemplo genérico: `51XXXXXXXXX`).
+3. Termux genera el código de vinculación y lo muestra en dos bloques de cuatro. Con la configuración actual es fijo: `HJ12 - 3456`.
+4. En el WhatsApp del número que vinculaste, ve a **Dispositivos vinculados → Vincular un dispositivo → Vincular con número de teléfono** e introduce ahí el código que muestra Termux.
+5. La sesión se guarda en la carpeta `auth/` y el bot queda en línea.
+
+### Volver a arrancar
+
+Tras cerrar Termux o reiniciar el teléfono, vuelve a iniciar el bot con:
+
+```bash
+cd ~/HachikoBot && npm start
+```
+
 ## Configuración
 
 Edita `config.ts`:
